@@ -113,3 +113,17 @@ extension CarrierError {
         }
     }
 }
+
+extension CarrierError {
+    /// General-facility code (carrier.h `ERROR_NOT_FRIEND`, native v6.2.0): the
+    /// recipient's Express mailbox refused the message because the recipient
+    /// removed this node as a friend. Nothing was stored; the core does not
+    /// retry it on another node.
+    public static let ERROR_NOT_FRIEND: Int = 0x24
+
+    /// True for the "no longer a friend" refusal (`ERROR_NOT_FRIEND`).
+    public var isNotFriend: Bool {
+        if case .GeneralError(let code) = self { return code == CarrierError.ERROR_NOT_FRIEND }
+        return false
+    }
+}

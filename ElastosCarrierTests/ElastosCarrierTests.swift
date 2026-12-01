@@ -1,6 +1,6 @@
 
 import XCTest
-@testable import ElastosCarrier
+@testable import ElastosCarrierSDK
 
 class ElastosCarrierTests: XCTestCase {
     
@@ -56,6 +56,31 @@ class ElastosCarrierTests: XCTestCase {
         XCTAssertEqual(back.email, "someone@example.org")
     }
     
+    /// Native v6.2.0 reports a mailbox refusal as CarrierReceipt_Error with
+    /// carrier_get_error() == CARRIER_GENERAL_ERROR(ERROR_NOT_FRIEND)
+    /// (0x81000024). getErrorCode() drops the top bit.
+    func testAMailboxRefusalReachesTheReceiptAsNotFriend() {
+        let raw = Int(0x81000024 as UInt32) & 0x7FFFFFFF
+        let error = Carrier.receiptError(status: CarrierReceiptState.Error.rawValue, errorCode: { raw })
+        XCTAssertEqual(error?.errorCode, CarrierError.ERROR_NOT_FRIEND)
+        XCTAssertTrue(error?.isNotFriend ?? false)
+    }
+
+    func testOtherReceiptsCarryNoErrorAndDoNotReadIt() {
+        for state in [CarrierReceiptState.ByFriend, .Offline] {
+            XCTAssertNil(Carrier.receiptError(status: state.rawValue, errorCode: {
+                XCTFail("read the error for \(state)"); return 0 }))
+        }
+    }
+
+    func testOtherErrorsAreNotNotFriend() {
+        let notExist = Int(0x8100000A as UInt32) & 0x7FFFFFFF
+        let error = Carrier.receiptError(status: CarrierReceiptState.Error.rawValue, errorCode: { notExist })
+        XCTAssertNotNil(error)
+        XCTAssertFalse(error!.isNotFriend)
+        XCTAssertFalse(CarrierError.SystemError(ecode: 0x24).isNotFriend)
+    }
+
     func testPerformanceExample() {
         // This is an example of a performance test case.
         self.measure {

@@ -38,6 +38,12 @@ public class Carrier: NSObject {
     public typealias CarrierFriendMessageReceiptResponseHandler =
         (_ msgid: UInt32, _ status: CarrierReceiptState) -> Void
 
+    /// A receipt with the reason for an `.Error` state: `error` is what
+    /// `carrier_get_error()` held inside the native callback (for example
+    /// `CarrierError.isNotFriend`), nil for any other state.
+    public typealias CarrierFriendMessageReceiptErrorHandler =
+        (_ msgid: UInt32, _ status: CarrierReceiptState, _ error: CarrierError?) -> Void
+
     /// Carrier node App message max length.
     @objc public static let MAX_APP_MESSAGE_LEN: Int = 2048
     
@@ -858,6 +864,13 @@ public class Carrier: NSObject {
         Log.d(Carrier.TAG, "Friend \(friendId) was removed")
     }
 
+    /// The reason for a receipt: nil unless `status` is `.Error`. `errorCode`
+    /// is read only then, and must be called inside the native callback.
+    internal static func receiptError(status: Int, errorCode: () -> Int) -> CarrierError? {
+        guard status == CarrierReceiptState.Error.rawValue else { return nil }
+        return CarrierError.FromErrorCode(errno: errorCode())
+    }
+
     /// Send a message to a friend with receipt.
     ///
     /// The message length may not exceed ELA_MAX_BULK_MESSAGE_LEN. Larger messages
@@ -874,6 +887,16 @@ public class Carrier: NSObject {
     public func sendFriendMessage(to target: String,
                                         withMessage msg: String,
                                         responseHandler: @escaping CarrierFriendMessageReceiptResponseHandler) throws -> UInt32 {
+        try sendFriendMessage(to: target, withMessage: msg,
+                              receiptHandler: { msgid, status, _ in responseHandler(msgid, status) })
+    }
+
+    /// `sendFriendMessage(to:withMessage:responseHandler:)` whose receipt also
+    /// carries the reason for an `.Error` state, e.g. `isNotFriend` when the
+    /// recipient's mailbox refused it (native v6.2.0 `ERROR_NOT_FRIEND`).
+    public func sendFriendMessage(to target: String,
+                                  withMessage msg: String,
+                                  receiptHandler responseHandler: @escaping CarrierFriendMessageReceiptErrorHandler) throws -> UInt32 {
         var msgid: UInt32 = 0
 
         guard msg.count < ELA_MAX_APP_BULKMSG_LEN else {
@@ -884,17 +907,19 @@ public class Carrier: NSObject {
             let ectxt = Unmanaged<AnyObject>.fromOpaque(cctxt!)
                 .takeRetainedValue() as! [AnyObject?]
 
-            let handler = ectxt[1] as! CarrierFriendMessageReceiptResponseHandler
+            let handler = ectxt[1] as! CarrierFriendMessageReceiptErrorHandler
 
             let msgid = UInt32(cmsgid)
             let status = Int(cstatus)
-
-            if status == 2 {
-                let errno = getErrorCode()
-                Log.e(Carrier.TAG, "msgid: \(msgid) send message with receipt error: 0x%X", errno)
+            // The reason is only valid here, on the thread that runs the
+            // callback, right after the core set it (carrier.c
+            // handle_offline_message_receipt_cb).
+            let error = Carrier.receiptError(status: status, errorCode: getErrorCode)
+            if let error = error {
+                Log.e(Carrier.TAG, "msgid: \(msgid) send message with receipt error: 0x%X", error.errorCode)
             }
             let receipt = CarrierReceiptState(rawValue: status)!
-            handler(msgid, receipt)
+            handler(msgid, receipt, error)
         }
 
         let econtext: [AnyObject?] = [self, responseHandler as AnyObject]
@@ -958,6 +983,14 @@ public class Carrier: NSObject {
     public func sendFriendMessage(to target: String,
                                         withMessage msg: Data,
                                         responseHandler: @escaping CarrierFriendMessageReceiptResponseHandler) throws -> UInt32 {
+        try sendFriendMessage(to: target, withMessage: msg,
+                              receiptHandler: { msgid, status, _ in responseHandler(msgid, status) })
+    }
+
+    /// The Data variant of `sendFriendMessage(to:withMessage:receiptHandler:)`.
+    public func sendFriendMessage(to target: String,
+                                  withMessage msg: Data,
+                                  receiptHandler responseHandler: @escaping CarrierFriendMessageReceiptErrorHandler) throws -> UInt32 {
         var msgid: UInt32 = 0
 
         guard msg.count < ELA_MAX_APP_BULKMSG_LEN else {
@@ -969,17 +1002,19 @@ public class Carrier: NSObject {
             let ectxt = Unmanaged<AnyObject>.fromOpaque(cctxt!)
                 .takeRetainedValue() as! [AnyObject?]
 
-            let handler = ectxt[1] as! CarrierFriendMessageReceiptResponseHandler
+            let handler = ectxt[1] as! CarrierFriendMessageReceiptErrorHandler
 
             let msgid = UInt32(cmsgid)
-
-            var status = Int(cstatus)
-            if status == 2 {
-                let errno = getErrorCode()
-                Log.e(Carrier.TAG, "msgid: \(msgid) send message with receipt error: 0x%X", errno)
+            let status = Int(cstatus)
+            // The reason is only valid here, on the thread that runs the
+            // callback, right after the core set it (carrier.c
+            // handle_offline_message_receipt_cb).
+            let error = Carrier.receiptError(status: status, errorCode: getErrorCode)
+            if let error = error {
+                Log.e(Carrier.TAG, "msgid: \(msgid) send message with receipt error: 0x%X", error.errorCode)
             }
             let receipt = CarrierReceiptState(rawValue: status)!
-            handler(msgid, receipt)
+            handler(msgid, receipt, error)
         }
 
         let econtext: [AnyObject?] = [self, responseHandler as AnyObject]
