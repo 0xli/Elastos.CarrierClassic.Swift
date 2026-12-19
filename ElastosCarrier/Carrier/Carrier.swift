@@ -50,7 +50,10 @@ public class Carrier: NSObject {
     private static let TAG: String = "Carrier"
     private static let MAX_ADDRESS_LEN: Int = 52;
     private static let MAX_ID_LEN: Int = 45
-    private let ELA_MAX_APP_BULKMSG_LEN = (5 * 1024 * 1024)
+    /// The core's own cap, CARRIER_MAX_APP_BULKMSG_LEN (16 MiB, carrier.h). It was
+    /// 5 MiB here, which refused every larger message before the core saw it;
+    /// the core still refuses more than 5 MiB to a legacy (proto 0) friend.
+    private let ELA_MAX_APP_BULKMSG_LEN = (16 * 1024 * 1024)
     internal var ccarrier: OpaquePointer?
     private  var didKill : Bool
     private  let semaph  : DispatchSemaphore
@@ -899,7 +902,7 @@ public class Carrier: NSObject {
                                   receiptHandler responseHandler: @escaping CarrierFriendMessageReceiptErrorHandler) throws -> UInt32 {
         var msgid: UInt32 = 0
 
-        guard msg.count < ELA_MAX_APP_BULKMSG_LEN else {
+        guard msg.count <= ELA_MAX_APP_BULKMSG_LEN else {
             throw CarrierError.InvalidArgument
         }
         let cb: CFriendMessageReceiptCallback = { (cmsgid, cstatus, cctxt) in
@@ -966,7 +969,7 @@ public class Carrier: NSObject {
     ///
     /// - Throws: CarrierError, e.g. when the friend is not connected.
     public func sendFriendMessageLive(to target: String, withMessage msg: Data) throws {
-        guard msg.count < ELA_MAX_APP_BULKMSG_LEN else {
+        guard msg.count <= ELA_MAX_APP_BULKMSG_LEN else {
             throw CarrierError.InvalidArgument
         }
         let result = target.withCString { (cto) -> Int32 in
@@ -993,7 +996,7 @@ public class Carrier: NSObject {
                                   receiptHandler responseHandler: @escaping CarrierFriendMessageReceiptErrorHandler) throws -> UInt32 {
         var msgid: UInt32 = 0
 
-        guard msg.count < ELA_MAX_APP_BULKMSG_LEN else {
+        guard msg.count <= ELA_MAX_APP_BULKMSG_LEN else {
             throw CarrierError.InvalidArgument
         }
         
