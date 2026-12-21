@@ -680,6 +680,27 @@ public class Carrier: NSObject {
         }
     }
 
+    /// A few lines about offline messages, for diagnostics: per Express node
+    /// the watermark (newest timestamp acknowledged) and the last good pull;
+    /// how many friends' messages the core keeps until the app has them, and
+    /// how many it holds for senders who are not friends yet.
+    ///
+    /// - Throws: CarrierError (no Express node configured, or killed)
+    @objc(getExpressStatus:)
+    public func getExpressStatus() throws -> String {
+        objc_sync_enter(self)
+        defer { objc_sync_exit(self) }
+        guard !didKill, let ccarrier = ccarrier else { throw CarrierError.IllegalState }
+        var buf = [Int8](repeating: 0, count: 2048)
+        let result = carrier_get_express_status(ccarrier, &buf, buf.count)
+        guard result >= 0 else {
+            let errno = getErrorCode()
+            Log.e(Carrier.TAG, "Express status error: 0x%X", errno)
+            throw CarrierError.FromErrorCode(errno: errno)
+        }
+        return String(cString: buf)
+    }
+
     /// Get current user's friend list
     ///
     /// - Returns: The list of friend information

@@ -801,6 +801,16 @@ internal struct CCallbacks {
      */
     var group_callbacks: CGroupCallbacks!
 
+    /**
+     * \~English
+     * An offline (Express) message from a friend, with a say in whether it
+     * was kept: true once stored (the core forgets it), false to have it
+     * again later (next pull, next start). NULL: offline messages go to
+     * friend_message and count as taken when it returns. Must stay the last
+     * field, as in carrier.h.
+     */
+    var friend_offline_message: (@convention(c) (OpaquePointer?, UnsafePointer<Int8>?, UnsafePointer<Int8>?, Int, Int64, UnsafeMutableRawPointer?) -> Bool)!
+
     init() {}
 }
 
@@ -1182,6 +1192,16 @@ internal func carrier_network_changed(_ carrier: OpaquePointer!)
  */
 @_silgen_name("carrier_express_pull_now")
 internal func carrier_express_pull_now(_ carrier: OpaquePointer!) -> Int32
+
+/*
+ * A few lines about offline messages for diagnostics: per Express node the
+ * watermark and last good pull; messages kept until the app has them; held
+ * ones. Length written, or -1 (carrier_get_error).
+ */
+@_silgen_name("carrier_get_express_status")
+internal func carrier_get_express_status(_ carrier: OpaquePointer!,
+                                         _ buf: UnsafeMutablePointer<Int8>!,
+                                         _ len: Int) -> Int32
 
 
 // MARK: - Friend information

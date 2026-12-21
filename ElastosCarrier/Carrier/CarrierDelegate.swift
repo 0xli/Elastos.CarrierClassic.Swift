@@ -180,6 +180,34 @@ public protocol CarrierDelegate: CarrierGroupDelegate {
                                  _ timestamp: Date,
                                  _ isOffline: Bool)
 
+    /// An offline (Express) message from a friend, with a say in whether it
+    /// was kept.
+    ///
+    /// The core keeps every pulled offline message on disk until the app has
+    /// it. Return true once it is stored (or deliberately dropped): the core
+    /// forgets it. Return false when it could not be stored: the core keeps
+    /// it and calls again later (after the next pull, and after the next
+    /// start). So a message can come more than once, always with the same
+    /// sender and timestamp. If the app ends before this returns, the next
+    /// run gets the message again.
+    ///
+    /// When this is not implemented, offline messages go to
+    /// didReceiveFriendMessage (isOffline true) and count as taken when it
+    /// returns.
+    ///
+    /// - Parameters:
+    ///   - carrier: Carrier node instance
+    ///   - from: The user id who sent the message
+    ///   - data: The message content
+    ///   - timestamp: The Express timestamp of the message
+    ///
+    /// - Returns: true if the message was taken, false to have it again later
+    @objc(carrier:didReceiveOfflineFriendMessage:data:timestamp:) optional
+    func didReceiveOfflineFriendMessage(_ carrier: Carrier,
+                                        _ from: String,
+                                        _ data: Data,
+                                        _ timestamp: Date) -> Bool
+
     /// Tell the delegate that an friend invite request has been received.
     ///
     /// - Parameters:

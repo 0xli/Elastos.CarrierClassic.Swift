@@ -188,6 +188,32 @@ private func onFriendMessage(_: OpaquePointer?,
     handler.didReceiveFriendMessage?(carrier, from, msg, date, is_offline)
 }
 
+/// An offline (Express) message: the core keeps its copy until this says
+/// the app has it. Without didReceiveOfflineFriendMessage the delegate's
+/// didReceiveFriendMessage gets it (offline) and it counts as taken.
+private func onFriendOfflineMessage(_: OpaquePointer?,
+                                    cfrom: UnsafePointer<Int8>?,
+                                    cmessage: UnsafePointer<Int8>?,
+                                    len : Int,
+                                    timestamp: Int64,
+                                    cctxt: UnsafeMutableRawPointer?) -> Bool
+{
+    let carrier = getCarrier(cctxt!)
+    // Nobody to give it to (the carrier is going away): keep it for later.
+    guard let handler = carrier.delegate else { return false }
+
+    let from = String(cString: cfrom!)
+    let msg  = Data(bytes: cmessage!, count: len)
+    let interval:TimeInterval = TimeInterval.init(timestamp)
+    let date = Date(timeIntervalSince1970: interval / 1000000)
+
+    if let taken = handler.didReceiveOfflineFriendMessage?(carrier, from, msg, date) {
+        return taken
+    }
+    handler.didReceiveFriendMessage?(carrier, from, msg, date, true)
+    return true
+}
+
 private func onFriendInvite(_: OpaquePointer?, cfrom: UnsafePointer<Int8>?,
                             _: UnsafePointer<Int8>?,
                             cdata: UnsafePointer<Int8>?, _: Int,
@@ -311,6 +337,7 @@ internal func getNativeHandlers() -> CCallbacks {
     callbacks.friend_added = onFriendAdded
     callbacks.friend_removed = onFriendRemoved
     callbacks.friend_message = onFriendMessage
+    callbacks.friend_offline_message = onFriendOfflineMessage
     callbacks.friend_invite = onFriendInvite
     callbacks.group_invite = onGroupInvite
     callbacks.group_callbacks = CGroupCallbacks()
